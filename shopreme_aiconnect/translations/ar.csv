@@ -1,0 +1,25 @@
+Let {0} see your Shopreme data?,هل تسمح لـ {0} بالاطلاع على بياناتك في Shopreme؟
+Signed in as {0},تم تسجيل الدخول باسم {0}
+It can,يمكنه
+"Read what your Shopreme account can read, and answer questions about it",قراءة ما يستطيع حسابك في Shopreme قراءته، والإجابة عن أسئلتك حوله
+It can't,لا يمكنه
+"Change, add or delete anything",تغيير أي شيء أو إضافته أو حذفه
+See your password,رؤية كلمة المرور
+Your stores,متاجرك
+and {0} more,و{0} أخرى
+None yet. Ask your Shopreme administrator which stores you should see.,لا يوجد بعد. اسأل مسؤول Shopreme عن المتاجر التي ينبغي أن تراها.
+Don't allow,عدم السماح
+Allow,سماح
+"You will go back to {0}. Stop this at any time in Shopreme, under AI Connections.",ستعود إلى {0}. يمكنك إيقاف ذلك في أي وقت في Shopreme، من اتصالات الذكاء الاصطناعي.
+Go back to Claude,العودة إلى Claude
+You can't connect Claude yet,لا يمكنك توصيل Claude بعد
+Ask your Shopreme administrator to give you the role {0}.,اطلب من مسؤول Shopreme منحك الدور {0}.
+AI Connect is not part of your Shopreme plan.,AI Connect غير متاح في باقتك من Shopreme.
+Sign in with your own account. The Administrator account can't be connected.,سجّل الدخول بحسابك الشخصي. لا يمكن توصيل حساب Administrator.
+This account is turned off.,هذا الحساب متوقف.
+This link did not come from Claude,هذا الرابط ليس من Claude
+Start again from the connectors page in Claude.,ابدأ من جديد من صفحة الموصّلات في Claude.
+This page is out of date,انتهت صلاحية هذه الصفحة
+Shopreme AI Connection,اتصال الذكاء الاصطناعي
+A stopped connection can't be turned on again. Connect from Claude instead.,لا يمكن إعادة تشغيل اتصال متوقف. وصّله من Claude من جديد.
+The person of a connection can't be changed.,لا يمكن تغيير صاحب الاتصال.
