@@ -58,7 +58,7 @@ def _find(key, kind):
 
 def _open(name):
     """The connection, if it may still be used. Checked on every request, so a change on Desk counts at once."""
-    c = frappe.db.get_value(CONNECTION, name, ["name", "enabled", "person", "client_id", "password_mark", "last_used"], as_dict=True)
+    c = frappe.db.get_value(CONNECTION, name, ["name", "enabled", "person", "program", "client_id", "password_mark", "last_used"], as_dict=True)
     if not c or not c.enabled or people.why_not(c.person) or c.password_mark != people.password_mark(c.person):
         return None
     return c

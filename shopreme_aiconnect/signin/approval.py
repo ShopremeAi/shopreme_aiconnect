@@ -11,6 +11,7 @@ from jinja2 import Environment
 from werkzeug.wrappers import Response
 
 from shopreme_aiconnect.http.address import APPROVE, CONNECT, site
+from shopreme_aiconnect.log import DAYS
 from shopreme_aiconnect.platform_layer import people, stores
 from shopreme_aiconnect.signin import claude, exchange, keys
 
@@ -49,7 +50,7 @@ def ask():
     frappe.cache.set_value(ASKED + ticket, {**asked, "person": person}, expires_in_sec=ASKED_LASTS)
     mine = stores.mine()
     return page(
-        200, title=_("Let {0} see your Shopreme data?").format(program), person=person, ticket=ticket, program=program, host=host,
+        200, title=_("Let {0} see your Shopreme data?").format(program), person=person, ticket=ticket, program=program, host=host, days=DAYS,
         stores=[s["name"] for s in mine[:SHOWN_STORES]], more=max(len(mine) - SHOWN_STORES, 0), returns_to=returns_to,
         csrf=frappe.sessions.get_csrf_token(),
     )

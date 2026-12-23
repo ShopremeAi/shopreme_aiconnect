@@ -1,11 +1,12 @@
 """Speaks MCP with Claude at /aiconnect. Each request stands alone: one question, one JSON answer."""
 
 import json
+import time
 
 import frappe
 
 import shopreme_aiconnect
-from shopreme_aiconnect import limits
+from shopreme_aiconnect import limits, log
 from shopreme_aiconnect.errors import Refused, keep
 from shopreme_aiconnect.http.address import site
 from shopreme_aiconnect.http.reply import as_json
@@ -108,25 +109,35 @@ def call(params):
     missing = set(known["about"]["inputSchema"].get("required", ())) - set(given)
     if missing:
         return failed(f"This tool also needs: {', '.join(sorted(missing))}.")
+    started = time.monotonic()
+    said, result, reference = look_up(known["run"], params["name"], given)
+    log.add(known["about"]["title"], given, result, time.monotonic() - started, reference)
+    return said
+
+
+def look_up(run, name, given):
+    """What to tell Claude, and for the log how it went and the support reference."""
     # The database itself refuses changes while a tool runs, whatever the tool's code does.
     frappe.db.commit()
     frappe.db.sql(f"SET SESSION max_statement_time = {LONGEST_LOOKUP}")
     frappe.db.begin(read_only=True)
     try:
-        found = known["run"](**given)
+        found = run(**given)
     except Refused as e:
-        return failed(str(e))
+        return failed(str(e)), log.REFUSED, None
     except frappe.PermissionError:
-        return failed("This person's roles in Shopreme do not include this. A Shopreme administrator can change that.")
+        return failed("This person's roles in Shopreme do not include this. A Shopreme administrator can change that."), log.REFUSED, None
     except Exception as e:
         if frappe.db.is_statement_timeout(e):
-            return failed("This would take too long. Ask for a shorter period or fewer stores.")
-        return failed(f"Shopreme could not look this up. Reference for support: {keep(params['name'])}")
+            return failed("This would take too long. Ask for a shorter period or fewer stores."), log.FAILED, None
+        reference = keep(name)
+        return failed(f"Shopreme could not look this up. Reference for support: {reference}"), log.FAILED, reference
     finally:
         frappe.db.rollback()
         frappe.db.sql("SET SESSION max_statement_time = 0")
         frappe.clear_messages()
-    return {"content": [{"type": "text", "text": json.dumps(found, ensure_ascii=False, default=str)}], "structuredContent": found, "isError": False}
+    text = json.dumps(found, ensure_ascii=False, default=str)
+    return {"content": [{"type": "text", "text": text}], "structuredContent": found, "isError": False}, log.ANSWERED, None
 
 
 def failed(message):

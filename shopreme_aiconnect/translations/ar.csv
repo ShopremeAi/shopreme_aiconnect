@@ -23,3 +23,6 @@ This page is out of date,انتهت صلاحية هذه الصفحة
 Shopreme AI Connection,اتصال الذكاء الاصطناعي
 A stopped connection can't be turned on again. Connect from Claude instead.,لا يمكن إعادة تشغيل اتصال متوقف. وصّله من Claude من جديد.
 The person of a connection can't be changed.,لا يمكن تغيير صاحب الاتصال.
+"Shopreme keeps a record of what Claude looks up, not of the answers, for {0} days. Your administrator can see it.",يحتفظ Shopreme بسجل لما يبحث عنه Claude، دون الإجابات، لمدة {0} يومًا. ويمكن لمسؤول Shopreme لديك الاطلاع عليه.
+The AI log can't be changed.,لا يمكن تغيير سجل الذكاء الاصطناعي.
+Shopreme AI Log,سجل الذكاء الاصطناعي

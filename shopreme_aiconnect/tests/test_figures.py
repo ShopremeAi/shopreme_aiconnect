@@ -177,7 +177,7 @@ class Figures(FrappeTestCase):
 
 class Limits(FrappeTestCase):
     def test_a_slow_lookup_is_stopped(self):
-        slow = {"run": lambda: frappe.db.sql("SELECT SLEEP(3)"), "about": {"inputSchema": {"properties": {}}}}
+        slow = {"run": lambda: frappe.db.sql("SELECT SLEEP(3)"), "about": {"title": "Fake", "inputSchema": {"properties": {}}}}
         mcp.TOOLS["slow"], longest = slow, mcp.LONGEST_LOOKUP
         mcp.LONGEST_LOOKUP = 1
         try:

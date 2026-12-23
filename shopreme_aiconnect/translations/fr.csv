@@ -23,3 +23,6 @@ This page is out of date,Cette page a expiré
 Shopreme AI Connection,Connexion IA
 A stopped connection can't be turned on again. Connect from Claude instead.,Une connexion arrêtée ne peut pas être réactivée. Reconnectez-vous depuis Claude.
 The person of a connection can't be changed.,La personne d'une connexion ne peut pas être modifiée.
+"Shopreme keeps a record of what Claude looks up, not of the answers, for {0} days. Your administrator can see it.","Shopreme garde une trace de ce que Claude consulte, sans les réponses, pendant {0} jours. Votre administrateur peut la voir."
+The AI log can't be changed.,Le journal IA ne peut pas être modifié.
+Shopreme AI Log,Journal IA

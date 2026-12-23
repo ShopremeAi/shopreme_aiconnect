@@ -100,7 +100,7 @@ class Connections(FrappeTestCase):
 
 class ReadOnly(FrappeTestCase):
     def call(self, run):
-        fake = {"run": run, "about": {"inputSchema": {"properties": {}}}}
+        fake = {"run": run, "about": {"title": "Fake", "inputSchema": {"properties": {}}}}
         with patch.dict(mcp.TOOLS, {"fake": fake}):
             return mcp.call({"name": "fake"})
 

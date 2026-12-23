@@ -44,6 +44,7 @@ button, .button { flex: 1; min-height: 44px; border-radius: 4px; border: 1px sol
 <button class="main" name="answer" value="allow">{{ _("Allow") }}</button>
 </form>
 <p class="muted">{{ _("You will go back to {0}. Stop this at any time in Shopreme, under AI Connections.").format(host) }}</p>
+<p class="muted">{{ _("Shopreme keeps a record of what Claude looks up, not of the answers, for {0} days. Your administrator can see it.").format(days) }}</p>
 {% elif leave %}<a class="button" href="{{ leave }}">{{ _("Go back to Claude") }}</a>{% endif %}
 </main>
 </body>

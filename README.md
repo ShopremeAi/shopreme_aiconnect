@@ -41,12 +41,16 @@ Claude sees what the signed-in person may see, and can't change anything.
 - **Tools change nothing.** While a tool runs, the database itself refuses changes.
 - **Claude's keys open `/aiconnect` and nothing else.** They are not the platform's own sign-in keys, which open the whole site.
 
+## The log
+
+Every lookup is saved in **Shopreme AI Log** before Claude gets the answer: who, which tool, stores, dates, other choices such as search words, and whether it was answered. The answer is never saved, nor is the question the person typed, which Shopreme does not receive. Nobody can change an entry. Entries are deleted after 90 days.
+
 ## Access
 
 | Who | Needs | Can |
 |---|---|---|
-| A person | The role `Shopreme AI Connect`, and roles that let them see stores | Connect Claude, and see and stop their own connections |
-| An administrator | `System Manager` | See and stop everyone's connections |
+| A person | The role `Shopreme AI Connect`, and roles that let them see stores | Connect Claude, and see and stop their own connections, and read their own log |
+| An administrator | `System Manager` | See and stop everyone's connections, and read everyone's log |
 
 - The Administrator account can't be connected: it belongs to no one person.
 - Only Claude's apps and Claude Code can connect (`signin/claude.py`).
@@ -69,6 +73,12 @@ Take a backup first. Give a store manager the role `Shopreme AI Connect`, then p
 
 ```bash
 AIC_USER=manager@example.com AIC_PASSWORD='...' python3 scripts/proof.py https://apptest2.shopreme.ai
+```
+
+After an update that adds or changes records, also run:
+
+```bash
+bench --site apptest2.shopreme.ai migrate
 ```
 
 Then in Claude: Settings > Connectors > Add custom connector, with the address `https://apptest2.shopreme.ai/aiconnect`.
