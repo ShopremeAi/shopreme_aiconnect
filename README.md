@@ -3,7 +3,25 @@
 Lets a person ask Claude about their Shopreme data. Each business connects Claude to its own site, at `/aiconnect`.
 Claude sees what the signed-in person may see, and can't change anything.
 
-**Built so far: the sign-in proof.** One tool, `get_my_access`: who I am and which stores I can see.
+## What Claude can ask
+
+| Tool | Answers | Role needed, besides seeing stores |
+|---|---|---|
+| `get_my_access` | Who am I, and which stores can I see? | |
+| `get_sales` | Sales by store, day, month, hour, cashier, item or item group | Sales User |
+| `compare_sales` | What changed since an earlier period? | Sales User |
+| `get_sales_against_target` | Will a store reach its target? | Sales User |
+| `get_payments` | Cash, card and other payments | Sales User |
+| `get_stock` | Stock on hand, what is low, out or below zero | Stock User or Sales User |
+| `get_stock_movements` | What changed an item's stock? | Stock User |
+
+## How figures are counted
+
+- **Net sales** are till sales minus refunds, before tax, on the day of the sale. This is the same as the Store Wise Sales Target report; keep the two equal.
+- **A sale counts once.** Closing a shift makes a second invoice for the same sales, which is never read.
+- **Stock on hand** already takes off sales of shifts that are still open, as on the handheld.
+- **Not included:** back-office invoices, and sales a till has not sent yet.
+- One question covers at most 400 days, and the database stops it after 20 seconds.
 
 ## Folders, in `shopreme_aiconnect/`
 
@@ -19,6 +37,7 @@ Claude sees what the signed-in person may see, and can't change anything.
 
 - **Shopreme's words only.** The software underneath is never named in anything that leaves the server: tools, pages, errors. `tests/test_names.py` checks it. Never pass on a message from the platform; write our own.
 - **Read as the person.** Use `get_list`, never `get_all`, for anything a tool returns: only `get_list` applies roles and store limits.
+- **Totals carry the person's limits too.** A query that adds up records must include `records.allowed(...)` and only stores from `given.stores(...)`.
 - **Tools change nothing.** While a tool runs, the database itself refuses changes.
 - **Claude's keys open `/aiconnect` and nothing else.** They are not the platform's own sign-in keys, which open the whole site.
 
