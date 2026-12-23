@@ -43,9 +43,9 @@ def stores(wanted):
     return {w: mine[w] for w in wanted}
 
 
-def number(value, most):
-    if type(value) is not int or not 1 <= value <= most:
-        raise Refused(f"limit must be a whole number from 1 to {most}.")
+def number(value, most, name="limit", least=1):
+    if type(value) is not int or not least <= value <= most:
+        raise Refused(f"{name} must be a whole number from {least} to {most}.")
     return value
 
 

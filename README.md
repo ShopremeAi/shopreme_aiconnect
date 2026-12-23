@@ -13,6 +13,7 @@ Claude sees what the signed-in person may see, and can't change anything.
 | `get_sales_against_target` | Will a store reach its target? | Sales User |
 | `get_payments` | Cash, card and other payments | Sales User |
 | `get_stock` | Stock on hand, what is low, out or below zero | Stock User or Sales User |
+| `get_stock_pace` | What will run out soon, what is slow, what isn't selling? | Stock User or Sales User |
 | `get_stock_movements` | What changed an item's stock? | Stock User |
 
 ## How figures are counted
@@ -20,7 +21,9 @@ Claude sees what the signed-in person may see, and can't change anything.
 - **Net sales** are till sales minus refunds, before tax, on the day of the sale. This is the same as the Store Wise Sales Target report; keep the two equal.
 - **A sale counts once.** Closing a shift makes a second invoice for the same sales, which is never read.
 - **Stock on hand** already takes off sales of shifts that are still open, as on the handheld.
-- **Not included:** back-office invoices, and sales a till has not sent yet.
+- **Pace of sale** comes from the stock records plus sales of open shifts, so it counts items inside bundles and back-office sales. `get_sales` counts till sales only, so its quantities can differ.
+- **Slow or not selling** leaves out stock that had none when the period began, so a new delivery is not called slow.
+- **Not included in sales figures:** back-office invoices, and sales a till has not sent yet.
 - One question covers at most 400 days, and the database stops it after 20 seconds.
 
 ## Folders, in `shopreme_aiconnect/`

@@ -71,19 +71,21 @@ def _together(rows):
     title="Sales",
     description=(
         "Till sales, refunds and net sales for a period, as one total or split by store, day, month, hour of the day, cashier, item or item group. "
-        "Use it for best and worst sellers, busy hours and trends. Split by two at once for a chart, such as day and store. " + COUNTED +
+        "Use it for best sellers, busy hours and trends: split by item, and rank_by quantity for the most units instead of the most money. "
+        "Items that sold nothing have no row: get_stock_pace finds those. Split by two at once for a chart, such as day and store. " + COUNTED +
         " Days without sales have no row. more_rows says how many rows did not fit; totals always cover everything."
     ),
     takes={
         "from_date": given.DATE, "to_date": given.DATE, "stores": given.STORES, "item": ITEM,
         "split_by": {"type": "array", "items": {"type": "string", "enum": list(PARTS)}, "maxItems": 2, "description": "Up to two. Leave out for one total."},
-        "order": {"type": "string", "enum": ["highest", "lowest"], "description": "By net sales. Splits by time come in time order instead. Default: highest."},
+        "order": {"type": "string", "enum": ["highest", "lowest"], "description": "By rank_by. Splits by time come in time order instead. Default: highest."},
+        "rank_by": {"type": "string", "enum": ["net_sales", "quantity"], "description": "quantity needs a split by item, and counts in each item's own unit. Default: net_sales."},
         "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Most rows to return. Default: 100."},
     },
     needs=["from_date", "to_date"],
     returns=answers(from_date=TEXT, to_date=TEXT, totals=table(MONEY), rows=table({**LABELS, **MONEY}), more_rows=WHOLE),
 )
-def get_sales(from_date, to_date, stores=None, split_by=None, item=None, order="highest", limit=100):
+def get_sales(from_date, to_date, stores=None, split_by=None, item=None, order="highest", rank_by="net_sales", limit=100):
     first, last = given.days(from_date, to_date)
     limit, item = given.number(limit, 1000), given.text(item, "item")
     given.one_of(order, ("highest", "lowest"), "order")
@@ -91,10 +93,12 @@ def get_sales(from_date, to_date, stores=None, split_by=None, item=None, order="
     if not isinstance(split_by, list) or len(split_by) > 2 or len({str(p) for p in split_by}) != len(split_by):
         raise Refused("split_by takes up to two different parts.")
     parts = [given.one_of(p, PARTS, "split_by") for p in split_by]
+    if given.one_of(rank_by, ("net_sales", "quantity"), "rank_by") == "quantity" and "item" not in parts:
+        raise Refused("rank_by quantity needs a split by item.")
     mine = given.stores(stores)
     totals = _together(_row(r, (), mine) for r in sales.totals(mine, first, last, item=item))
     rows = _split(mine, (first, last), parts, item) if parts else []
-    rows.sort(key=lambda r: r["net_sales"], reverse=order == "highest")
+    rows.sort(key=lambda r: r[rank_by], reverse=order == "highest")
     times = [p for p in parts if p in sales.TIMES]
     if times:
         rows.sort(key=lambda r: [r[t] for t in times])

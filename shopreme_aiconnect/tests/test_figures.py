@@ -13,7 +13,7 @@ from shopreme_aiconnect.platform_layer import people
 from shopreme_aiconnect.tools import TOOLS
 
 A, B, OTHER = "AIC One - T", "AIC Two - T", "AIC Closed - T"
-OWNER, MANAGER, NO_SALES = (f"aic-{n}@shopreme.invalid" for n in ("owner", "manager", "nosales"))
+OWNER, MANAGER, NO_SALES, NO_STOCK = (f"aic-{n}@shopreme.invalid" for n in ("owner", "manager", "nosales", "nostock"))
 TODAY, BEFORE = nowdate(), add_days(nowdate(), -1)
 BOTH = {"from_date": BEFORE, "to_date": TODAY}
 
@@ -72,13 +72,19 @@ class Figures(FrappeTestCase):
         cls.sale("AIC-draft", A, TODAY, [("AIC-COLA", 1, 999)], docstatus=0)
         cls.sale("AIC-cancelled", A, TODAY, [("AIC-COLA", 1, 999)], docstatus=2)
         cls.sale("AIC-hidden", OTHER, TODAY, [("AIC-COLA", 1, 999)])
-        for person, roles in ((OWNER, ["Stock User", "Sales User"]), (MANAGER, ["Stock User", "Sales User"]), (NO_SALES, ["Stock User"])):
+        for person, roles in ((OWNER, ["Stock User", "Sales User"]), (MANAGER, ["Stock User", "Sales User"]), (NO_SALES, ["Stock User"]), (NO_STOCK, ["Accounts User"])):
             frappe.get_doc({"doctype": "User", "email": person, "first_name": person[4:9], "send_welcome_email": 0,
                             "roles": [{"role": r} for r in [people.ROLE, *roles]]}).insert()
         for store in (A, B, "AIC Three - T"):  # the site may have stores of its own
             put("User Permission", f"aic-{store}", user=OWNER, allow="Warehouse", for_value=store, apply_to_all_doctypes=1)
         put("User Permission", "aic-manager", user=MANAGER, allow="Warehouse", for_value=A, apply_to_all_doctypes=1)
         frappe.clear_cache()
+
+    def setUp(self):
+        frappe.db.savepoint("aic")
+
+    def tearDown(self):
+        frappe.db.rollback(save_point="aic")
 
     @staticmethod
     def sale(name, store, day, lines, back=0, filed=0, cash=0, card=0, change=0, company="AIC Test", docstatus=1):
@@ -164,6 +170,71 @@ class Figures(FrappeTestCase):
         self.assertEqual([(m["kind"], m["change"]) for m in found["movements"]], [("sale", -10), ("count", -10)])
         self.assertEqual((found["on_hand_now"], found["sold_not_filed"], found["more_movements"]), (9, 11, False))
         self.assertTrue(ask(MANAGER, "get_stock_movements", item="AIC-COLA", store=A, from_date=BEFORE, to_date=TODAY, limit=1)["movements"])
+
+    def test_most_units_and_most_money(self):
+        put("Item", "AIC-GUM", item_code="AIC-GUM", item_name="Gum", item_group="Drinks", stock_uom="Nos", is_stock_item=1)
+        self.sale("AIC-gum", A, TODAY, [("AIC-GUM", 50, 25)])
+        first = {by: ask(MANAGER, "get_sales", **BOTH, split_by=["item"], rank_by=by)["rows"][0]["item"] for by in ("net_sales", "quantity")}
+        self.assertEqual(first, {"net_sales": "AIC-COLA", "quantity": "AIC-GUM"})
+        with self.assertRaisesRegex(Refused, "split by item"):
+            ask(MANAGER, "get_sales", **BOTH, rank_by="quantity")
+
+    def pace_stock(self):
+        """Stock as (item, store, on hand now, [(days ago, by, change, after)])."""
+        for item, store, now, entries in (
+            ("FAST", A, 20, [(90, "Purchase Receipt", 100, 100), (10, "Sales Invoice", -82, 18), (5, "Sales Invoice", 2, 20)]),  # 80 net, and 4 in an open shift
+            ("FAST", B, 500, [(90, "Purchase Receipt", 501, 501), (10, "Sales Invoice", -1, 500)]),
+            ("DUST", A, 30, [(200, "Purchase Receipt", 35, 35), (100, "Delivery Note", -5, 30)]),
+            ("NEVER", A, 8, [(200, "Stock Reconciliation", 0, 8)]),
+            ("BACK", A, 6, [(200, "Purchase Receipt", 6, 6), (20, "Sales Invoice", -1, 5), (19, "Sales Invoice", 1, 6)]),  # sold and refunded
+            ("NEW", A, 40, [(200, "Purchase Receipt", 5, 5), (150, "Sales Invoice", -5, 0), (3, "Purchase Receipt", 40, 40)]),
+            ("PART", A, 60, [(200, "Purchase Receipt", 60, 60)]),  # sold only inside a bundle, in an open shift
+            ("GONE", A, 0, [(90, "Purchase Receipt", 9, 9), (8, "Sales Invoice", -9, 0)]),
+        ):
+            item = f"AIC-{item}"
+            if not frappe.db.exists("Item", item):
+                put("Item", item, item_code=item, item_name=item.title(), item_group="Drinks", stock_uom="Nos", is_stock_item=1)
+            put("Bin", f"{item}-{store}", item_code=item, warehouse=store, actual_qty=now)
+            for i, (ago, by, change, after) in enumerate(entries):
+                day = add_days(TODAY, -ago)
+                put("Stock Ledger Entry", f"{item}-{store}-{i}", item_code=item, warehouse=store, posting_date=day, posting_time="09:00:00", posting_datetime=f"{day} 09:00:00",
+                    voucher_type=by, voucher_no="x", actual_qty=change, qty_after_transaction=after, is_cancelled=0)
+        put("Stock Ledger Entry", "aic-undone", item_code="AIC-DUST", warehouse=A, posting_date=TODAY, posting_time="09:00:00", posting_datetime=f"{TODAY} 09:00:00",
+            voucher_type="Sales Invoice", voucher_no="x", actual_qty=-9, qty_after_transaction=21, is_cancelled=1)
+        self.sale("AIC-fast", A, TODAY, [("AIC-FAST", 4, 40)])
+        self.sale("AIC-bundle", A, TODAY, [("AIC-BOX", 1, 40)])
+        put("Packed Item", "aic-packed", ("POS Invoice", "AIC-bundle", "packed_items"), docstatus=1, item_code="AIC-PART", warehouse=A, qty=6)
+
+    def test_pace(self):
+        self.pace_stock()
+        pace = lambda who, show, **more: ask(who, "get_stock_pace", show=show, **more)
+        soon = {(r["item"], r["store"]): r for r in pace(MANAGER, "running_out")["rows"]}
+        fast = soon[("AIC-FAST", A)]
+        self.assertEqual((fast["on_hand"], fast["sold"], fast["per_day"], fast["days_left"]), (16, 84, 3, 5.3))
+        self.assertEqual(soon[("AIC-GONE", A)]["days_left"], 0)
+        self.assertNotIn(("AIC-PART", A), soon)
+        self.assertNotIn(("AIC-FAST", A), {(r["item"], r["store"]) for r in pace(MANAGER, "running_out", within_days=5)["rows"]})
+        still = pace(MANAGER, "not_selling")
+        self.assertEqual([(r["item"], r["on_hand"], r.get("last_sold")) for r in still["rows"]],
+                         [("AIC-DUST", 30, add_days(TODAY, -100)), ("AIC-NEVER", 8, None), ("AIC-BACK", 6, add_days(TODAY, -20))])
+        self.assertEqual(still["arrived_since"], 1)  # the new delivery
+        cut = pace(MANAGER, "not_selling", limit=1)
+        self.assertEqual((len(cut["rows"]), cut["more_rows"]), (1, 2))
+        slow = pace(OWNER, "slow", days=30)["rows"]
+        self.assertEqual([(r["item"], r["store"], r["days_left"]) for r in slow], [("AIC-FAST", B, 15000), ("AIC-PART", A, 270), ("AIC-FAST", A, 5.7)])
+
+    def test_pace_keeps_to_the_persons_stores(self):
+        self.pace_stock()
+        for show in ("running_out", "slow", "not_selling"):
+            self.assertLessEqual({r["store"] for r in ask(MANAGER, "get_stock_pace", show=show)["rows"]}, {A})
+            with self.assertRaisesRegex(Refused, "can't see one of those stores"):
+                ask(MANAGER, "get_stock_pace", show=show, stores=[B])
+        self.assertTrue(ask(NO_SALES, "get_stock_pace", show="not_selling", stores=[A])["rows"])
+        with self.assertRaises(frappe.PermissionError):
+            ask(NO_STOCK, "get_stock_pace", show="not_selling")
+        for wrong in ({"show": "x"}, {"show": "slow", "days": 6}, {"show": "slow", "days": 366}, {"show": "slow", "within_days": 5}, {"show": "running_out", "within_days": 0}):
+            with self.assertRaises(Refused, msg=str(wrong)):
+                ask(MANAGER, "get_stock_pace", **wrong)
 
     def test_wrong_questions_get_plain_answers(self):
         for given in ({"from_date": "yesterday", "to_date": TODAY}, {"from_date": TODAY, "to_date": BEFORE}, {"from_date": "2020-01-01", "to_date": TODAY},

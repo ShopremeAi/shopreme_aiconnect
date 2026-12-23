@@ -11,6 +11,7 @@ from frappe.utils import flt, nowdate
 from shopreme_aiconnect.platform_layer.records import allowed, may_read
 
 COUNT_LINE = "Shopreme Stock Count Line"  # from the handheld app, when it is installed
+SOLD_BY = ("Sales Invoice", "Delivery Note")  # a closed shift files its till sales as the first
 
 
 def find_items(words=None, barcode=None):
@@ -74,7 +75,7 @@ def figures(stores, items=None):
     return found
 
 
-def not_filed(stores, items=None):
+def not_filed(stores, items=None, since=None):
     """Till sales, less refunds, not in the stock records yet. Items inside a bundle count too.
 
     A stock figure must include every sale, so this does not depend on which sales the person may see.
@@ -91,8 +92,65 @@ def not_filed(stores, items=None):
         )
         if items:
             query = query.where(line.item_code.isin(list(items)))
+        if since:
+            query = query.where(sale.posting_date >= since)
         for item_code, store, quantity in query.run():
             out[(item_code, store)] = out.get((item_code, store), 0) + flt(quantity)
+    return out
+
+
+def sold(stores, since):
+    """{(item, store): quantity sold, less refunds, since that day}, in the stock unit.
+
+    From the stock records, so items inside bundles and back-office sales count, plus the till sales not filed there yet.
+    Like every stock figure, it includes every sale, whichever the person may see: check access to stock first.
+    """
+    if not stores:
+        return {}
+    entry = frappe.qb.DocType("Stock Ledger Entry")
+    rows = (
+        frappe.qb.from_(entry).select(entry.item_code, entry.warehouse, Sum(entry.actual_qty))
+        .where(entry.warehouse.isin(list(stores))).where(entry.posting_datetime >= str(since)).where(entry.is_cancelled == 0)
+        .where(entry.voucher_type.isin(SOLD_BY)).groupby(entry.item_code, entry.warehouse)
+    ).run()
+    out = {(item_code, store): -flt(quantity) for item_code, store, quantity in rows}
+    for pair, quantity in not_filed(stores, since=since).items():
+        out[pair] = out.get(pair, 0) + quantity
+    return out
+
+
+def had_stock(stores, day):
+    """The (item, store) pairs that had stock when that day began."""
+    rows = frappe.db.sql(
+        """SELECT bin.item_code, bin.warehouse,
+            (SELECT entry.qty_after_transaction FROM `tabStock Ledger Entry` entry
+                WHERE entry.item_code = bin.item_code AND entry.warehouse = bin.warehouse
+                  AND entry.is_cancelled = 0 AND entry.posting_datetime < %(day)s
+                ORDER BY entry.posting_datetime DESC, entry.creation DESC LIMIT 1) AS had
+        FROM `tabBin` bin WHERE bin.warehouse IN %(stores)s HAVING had > 0""", {"day": str(day), "stores": tuple(stores)})
+    return {(item_code, store) for item_code, store, _ in rows}
+
+
+def last_sold(pairs):
+    """{(item, store): the day it last sold}. Nothing for a pair that never sold."""
+    out = {}
+    for item_code, store in pairs:
+        days = frappe.db.sql(
+            """(SELECT DATE(posting_datetime) FROM `tabStock Ledger Entry`
+                WHERE item_code = %(item)s AND warehouse = %(store)s AND is_cancelled = 0 AND actual_qty < 0 AND voucher_type IN %(by)s
+                ORDER BY posting_datetime DESC LIMIT 1)
+            UNION ALL
+            (SELECT MAX(sale.posting_date) FROM `tabPOS Invoice Item` line JOIN `tabPOS Invoice` sale ON sale.name = line.parent
+                WHERE line.item_code = %(item)s AND line.warehouse = %(store)s AND line.parenttype = 'POS Invoice' AND line.docstatus = 1
+                  AND line.stock_qty > 0 AND IFNULL(sale.consolidated_invoice, '') = '')
+            UNION ALL
+            (SELECT MAX(sale.posting_date) FROM `tabPacked Item` line JOIN `tabPOS Invoice` sale ON sale.name = line.parent
+                WHERE line.item_code = %(item)s AND line.warehouse = %(store)s AND line.parenttype = 'POS Invoice' AND line.docstatus = 1
+                  AND line.qty > 0 AND IFNULL(sale.consolidated_invoice, '') = '')""",
+            {"item": item_code, "store": store, "by": SOLD_BY})
+        days = [d[0] for d in days if d[0]]
+        if days:
+            out[(item_code, store)] = str(max(days))
     return out
 
 
