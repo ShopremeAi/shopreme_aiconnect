@@ -26,3 +26,5 @@ The person of a connection can't be changed.,لا يمكن تغيير صاحب �
 "Shopreme keeps a record of what Claude looks up, not of the answers, for {0} days. Your administrator can see it.",يحتفظ Shopreme بسجل لما يبحث عنه Claude، دون الإجابات، لمدة {0} يومًا. ويمكن لمسؤول Shopreme لديك الاطلاع عليه.
 The AI log can't be changed.,لا يمكن تغيير سجل الذكاء الاصطناعي.
 Shopreme AI Log,سجل الذكاء الاصطناعي
+"Your account can only be used from certain networks. Claude's website and apps connect from Claude's own network, so this may be refused. Ask your Shopreme administrator.",لا يمكن استخدام حسابك إلا من شبكات معيّنة. يتصل موقع Claude وتطبيقاته من شبكة Claude نفسها، لذلك قد يُرفض الاتصال. اسأل مسؤول Shopreme.
+You will be asked again after {0} months.,سنطلب موافقتك مرة أخرى بعد {0} أشهر.

@@ -10,15 +10,16 @@ import secrets
 from datetime import timedelta
 
 import frappe
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import add_months, get_datetime, now_datetime
 
 from shopreme_aiconnect.platform_layer import people
 
 CONNECTION, KEY = "Shopreme AI Connection", "Shopreme AI Key"
 ACCESS, REFRESH = "Access", "Refresh"
 LASTS = {ACCESS: timedelta(hours=1), REFRESH: timedelta(days=30)}
+MONTHS = 6  # then the person is asked again, however often it is used
 # A reply can get lost, and Claude can renew twice at once. After this long, a used refresh key is a stolen one.
-GRACE = timedelta(seconds=60)
+GRACE = timedelta(seconds=30)
 
 
 def fingerprint(key):
@@ -58,10 +59,16 @@ def _find(key, kind):
 
 def _open(name):
     """The connection, if it may still be used. Checked on every request, so a change on Desk counts at once."""
-    c = frappe.db.get_value(CONNECTION, name, ["name", "enabled", "person", "program", "client_id", "password_mark", "last_used"], as_dict=True)
+    c = frappe.db.get_value(CONNECTION, name, ["name", "enabled", "person", "program", "client_id", "password_mark", "last_used", "connected_on"], as_dict=True)
     if not c or not c.enabled or people.why_not(c.person) or c.password_mark != people.password_mark(c.person):
         return None
+    if get_datetime(c.connected_on) < _oldest() or not people.may_use_from_here(c.person):
+        return None
     return c
+
+
+def _oldest():
+    return add_months(now_datetime(), -MONTHS)
 
 
 def connection_of(access_key):
@@ -111,3 +118,5 @@ def touch(connection):
 def remove_expired():
     """Daily. Used refresh keys stay until they expire, so that using one again is still noticed."""
     frappe.db.delete(KEY, {"expires": ["<", now_datetime()]})
+    for name in frappe.get_all(CONNECTION, {"enabled": 1, "connected_on": ["<", _oldest()]}, pluck="name"):
+        stop(name)

@@ -8,7 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import now_datetime
 from frappe.utils.password import update_password
 
-from shopreme_aiconnect import mcp
+from shopreme_aiconnect import limits, mcp
 from shopreme_aiconnect.platform_layer import people
 from shopreme_aiconnect.signin import keys
 
@@ -94,6 +94,41 @@ class Connections(FrappeTestCase):
         self.assertIsNone(keys.connection_of(again[0]))
         self.assertIsNone(keys.renew(again[1], CLIENT))
 
+    def test_ends_after_six_months_however_much_it_is_used(self):
+        start, refresh = now_datetime(), self.refresh
+        for day in (25, 50, 75, 100, 125, 150, 175):
+            with patch.object(keys, "now_datetime", return_value=start + timedelta(days=day)):
+                access, refresh = keys.renew(refresh, CLIENT)
+        with patch.object(keys, "now_datetime", return_value=start + timedelta(days=190)):
+            self.assertIsNone(keys.renew(refresh, CLIENT))
+            keys.remove_expired()
+        self.assertFalse(frappe.db.get_value(keys.CONNECTION, self.name, "enabled"))
+
+    def test_only_from_the_networks_of_the_person(self):
+        frappe.db.set_value("User", PERSON, "restrict_ip", "10.1.")
+        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+        frappe.local.request_ip = "10.1.0.7"
+        self.assertTrue(keys.connection_of(self.access))
+        self.assertTrue(people.is_kept_to_networks(PERSON))
+        self.assertEqual(frappe.local.request_ip, "10.1.0.7")
+        frappe.local.request_ip = "203.0.113.9"
+        self.assertStopped()
+        frappe.db.set_value("User", PERSON, "restrict_ip", "")
+        self.assertTrue(keys.connection_of(self.access))
+        self.assertFalse(people.is_kept_to_networks(PERSON))
+
+    def test_the_person_can_only_stop_it(self):
+        kept = ("program", "client_id", "password_mark", "connected_on", "last_used")
+        before = frappe.db.get_value(keys.CONNECTION, self.name, kept)
+        frappe.set_user(PERSON)
+        doc = frappe.get_doc(keys.CONNECTION, self.name)
+        doc.update({"program": "Other", "client_id": "x", "password_mark": "x", "connected_on": "2030-01-01", "last_used": "2030-01-01"})
+        doc.enabled = 0
+        doc.save()
+        frappe.set_user("Administrator")
+        self.assertEqual(frappe.db.get_value(keys.CONNECTION, self.name, kept), before)
+        self.assertStopped()
+
     def test_administrator_is_refused(self):
         self.assertEqual(people.why_not("Administrator"), "shared_account")
 
@@ -118,3 +153,15 @@ class ReadOnly(FrappeTestCase):
         self.assertNotIn("secret", text)
         number = text.split(":")[-1].strip()
         self.assertTrue(frappe.db.exists("Error Log", {"method": ["like", f"%{number}%"]}))
+
+    def test_two_questions_at_a_time(self):
+        me = frappe.session.user
+        with limits.a_place(me) as first, limits.a_place(me) as second:
+            self.assertTrue(first and second)
+            self.assertTrue(self.call(lambda: {"a": 1})["isError"])
+            with limits.a_place("someone else") as other:
+                self.assertTrue(other)
+        self.assertFalse(self.call(lambda: {"a": 1})["isError"])
+        self.assertTrue(self.call(lambda: 1 / 0)["isError"])
+        with limits.a_place(me) as first, limits.a_place(me) as second:  # a failed question gave its place back
+            self.assertTrue(first and second)

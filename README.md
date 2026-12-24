@@ -25,6 +25,7 @@ Claude sees what the signed-in person may see, and can't change anything.
 - **Slow or not selling** leaves out stock that had none when the period began, so a new delivery is not called slow.
 - **Not included in sales figures:** back-office invoices, and sales a till has not sent yet.
 - One question covers at most 400 days, and the database stops it after 20 seconds.
+- **Two questions at a time per person,** and 120 a minute, over all their connections. One more is refused, not queued, so the tills keep the server.
 
 ## Folders, in `shopreme_aiconnect/`
 
@@ -57,7 +58,8 @@ Every lookup is saved in **Shopreme AI Log** before Claude gets the answer: who,
 
 - The Administrator account can't be connected: it belongs to no one person.
 - Only Claude's apps and Claude Code can connect (`signin/claude.py`).
-- A connection stops when it is unticked under AI Connections, when the person is disabled, loses the role or changes their password, after 30 days without use, or when a key is used twice.
+- A connection stops when it is unticked under AI Connections, when the person is disabled, loses the role or changes their password, after 30 days without use, 6 months after it was approved, or when a key is used twice.
+- A person who may sign in from certain networks only can use Claude from those only. Claude's website and apps connect from Claude's own network, so for them that network must be allowed too. Claude Code connects from the person's computer.
 - Plan: from Essential up, when the site says its plan (`shopreme_plan`).
 
 ## Put it on the test site

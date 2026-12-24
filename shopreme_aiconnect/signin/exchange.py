@@ -61,6 +61,8 @@ def _from_code(form):
         return None
     if not _matches(form.get("code_verifier"), code["challenge"]):
         return None
+    if not people.may_use_from_here(code["person"]):
+        return None
     if people.why_not(code["person"]) or code["password_mark"] != people.password_mark(code["person"]):
         return None
     connection = keys.connect(code["person"], code["client_id"], claude.program(code["client_id"])["name"], code["password_mark"])

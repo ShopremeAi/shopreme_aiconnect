@@ -50,7 +50,8 @@ def ask():
     frappe.cache.set_value(ASKED + ticket, {**asked, "person": person}, expires_in_sec=ASKED_LASTS)
     mine = stores.mine()
     return page(
-        200, title=_("Let {0} see your Shopreme data?").format(program), person=person, ticket=ticket, program=program, host=host, days=DAYS,
+        200, title=_("Let {0} see your Shopreme data?").format(program), person=person, ticket=ticket, program=program, host=host, days=DAYS, months=keys.MONTHS,
+        kept=people.is_kept_to_networks(person),
         stores=[s["name"] for s in mine[:SHOWN_STORES]], more=max(len(mine) - SHOWN_STORES, 0), returns_to=returns_to,
         csrf=frappe.sessions.get_csrf_token(),
     )

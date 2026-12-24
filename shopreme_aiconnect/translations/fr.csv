@@ -26,3 +26,5 @@ The person of a connection can't be changed.,La personne d'une connexion ne peut
 "Shopreme keeps a record of what Claude looks up, not of the answers, for {0} days. Your administrator can see it.","Shopreme garde une trace de ce que Claude consulte, sans les réponses, pendant {0} jours. Votre administrateur peut la voir."
 The AI log can't be changed.,Le journal IA ne peut pas être modifié.
 Shopreme AI Log,Journal IA
+"Your account can only be used from certain networks. Claude's website and apps connect from Claude's own network, so this may be refused. Ask your Shopreme administrator.",Votre compte ne peut être utilisé que depuis certains réseaux. Le site et les applications de Claude se connectent depuis le réseau de Claude : la connexion peut donc être refusée. Demandez à votre administrateur Shopreme.
+You will be asked again after {0} months.,Votre accord vous sera redemandé après {0} mois.

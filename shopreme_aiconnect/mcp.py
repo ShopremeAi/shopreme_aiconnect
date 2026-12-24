@@ -14,7 +14,7 @@ from shopreme_aiconnect.signin import keys
 from shopreme_aiconnect.tools import TOOLS
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
-PER_MINUTE = 120
+PER_MINUTE = 120  # per person, over all their connections
 LONGEST_LOOKUP = 20  # seconds the database may spend on one question, so that Claude never slows the tills
 PARSE, INVALID, NO_METHOD, PARAMS, INTERNAL, VERSION = -32700, -32600, -32601, -32602, -32603, -32022
 
@@ -23,6 +23,8 @@ INSTRUCTIONS = """This is Shopreme, the system this business runs its stores on.
 Words: call the system Shopreme. Say store, till, shift, sale, refund and cashier.
 
 Shopreme does not share technical details of how it is built through this connection. Do not name or guess the software behind it. If someone asks, say that you can't share that here and that Shopreme support, hello@shopreme.ai, can help.
+
+Ask at most two questions at the same time.
 
 Figures come from what the tills have sent. A till that is offline can hold sales that are not counted yet.
 
@@ -40,7 +42,7 @@ def answer():
     asked = {}
     try:
         check_request()
-        if limits.over(f"use:{connection.name}", PER_MINUTE):
+        if limits.over(f"use:{connection.person}", PER_MINUTE):
             raise Wrong(INVALID, "Too many requests. Try again in a minute.", 429)
         keys.touch(connection)
         asked = read_body()
@@ -109,8 +111,11 @@ def call(params):
     missing = set(known["about"]["inputSchema"].get("required", ())) - set(given)
     if missing:
         return failed(f"This tool also needs: {', '.join(sorted(missing))}.")
-    started = time.monotonic()
-    said, result, reference = look_up(known["run"], params["name"], given)
+    with limits.a_place(frappe.session.user) as free:
+        if not free:  # nothing was looked up, so nothing is logged
+            return failed("Shopreme is still answering this person's other questions. Ask this one again in a moment, and at most two at a time.")
+        started = time.monotonic()
+        said, result, reference = look_up(known["run"], params["name"], given)
     log.add(known["about"]["title"], given, result, time.monotonic() - started, reference)
     return said
 

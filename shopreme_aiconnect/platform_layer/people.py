@@ -3,6 +3,7 @@
 import hashlib
 
 import frappe
+from frappe.auth import validate_ip_address
 from frappe.permissions import get_user_permissions
 
 ROLE = "Shopreme AI Connect"
@@ -23,6 +24,27 @@ def why_not(person):
     if ROLE not in frappe.get_roles(person):
         return "role"
     return None
+
+
+def may_use_from_here(person):
+    """Some people may use Shopreme from certain networks only. The same rule, and the same exceptions, as at sign-in."""
+    if not getattr(frappe.local, "request_ip", None):
+        return True  # not a request
+    try:
+        validate_ip_address(person)
+    except frappe.AuthenticationError:
+        frappe.clear_messages()
+        return False
+    return True
+
+
+def is_kept_to_networks(person):
+    here = frappe.local.request_ip
+    frappe.local.request_ip = "0.0.0.0"
+    try:
+        return not may_use_from_here(person)
+    finally:
+        frappe.local.request_ip = here
 
 
 def password_mark(person):
