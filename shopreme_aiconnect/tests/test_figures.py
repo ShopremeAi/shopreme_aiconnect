@@ -210,7 +210,7 @@ class Figures(FrappeTestCase):
         pace = lambda who, show, **more: ask(who, "get_stock_pace", show=show, **more)
         soon = {(r["item"], r["store"]): r for r in pace(MANAGER, "running_out")["rows"]}
         fast = soon[("AIC-FAST", A)]
-        self.assertEqual((fast["on_hand"], fast["sold"], fast["per_day"], fast["days_left"]), (16, 84, 3, 5.3))
+        self.assertEqual((fast["on_hand"], fast["sold"], fast["per_day"], fast["days_counted"], fast["days_left"]), (16, 84, 3, 28, 5.3))
         self.assertEqual(soon[("AIC-GONE", A)]["days_left"], 0)
         self.assertNotIn(("AIC-PART", A), soon)
         self.assertNotIn(("AIC-FAST", A), {(r["item"], r["store"]) for r in pace(MANAGER, "running_out", within_days=5)["rows"]})
@@ -222,6 +222,12 @@ class Figures(FrappeTestCase):
         self.assertEqual((len(cut["rows"]), cut["more_rows"]), (1, 2))
         slow = pace(OWNER, "slow", days=30)["rows"]
         self.assertEqual([(r["item"], r["store"], r["days_left"]) for r in slow], [("AIC-FAST", B, 15000), ("AIC-PART", A, 270), ("AIC-FAST", A, 5.7)])
+
+    def test_a_new_item_is_judged_by_the_days_it_was_there(self):
+        self.pace_stock()
+        self.sale("AIC-new", A, TODAY, [("AIC-NEW", 20, 200)])  # 40 came in 3 days ago
+        row = next(r for r in ask(MANAGER, "get_stock_pace", show="running_out")["rows"] if r["item"] == "AIC-NEW")
+        self.assertEqual((row["days_counted"], row["per_day"], row["days_left"], row["new_in_period"]), (4, 5, 4, True))  # over 28 days: 28 left, and missed
 
     def test_pace_keeps_to_the_persons_stores(self):
         self.pace_stock()

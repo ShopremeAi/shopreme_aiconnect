@@ -5,8 +5,8 @@ taken off here. Keep the same rule as platform_layer/stock.py in shopreme_hh.
 """
 
 import frappe
-from frappe.query_builder.functions import IfNull, Sum
-from frappe.utils import flt, nowdate
+from frappe.query_builder.functions import IfNull, Min, Sum
+from frappe.utils import flt, getdate, nowdate
 
 from shopreme_aiconnect.platform_layer.records import allowed, may_read
 
@@ -129,6 +129,17 @@ def had_stock(stores, day):
                 ORDER BY entry.posting_datetime DESC, entry.creation DESC LIMIT 1) AS had
         FROM `tabBin` bin WHERE bin.warehouse IN %(stores)s HAVING had > 0""", {"day": str(day), "stores": tuple(stores)})
     return {(item_code, store) for item_code, store, _ in rows}
+
+
+def first_moved(stores, since):
+    """{(item, store): the day of its first stock record since that day}"""
+    entry = frappe.qb.DocType("Stock Ledger Entry")
+    rows = (
+        frappe.qb.from_(entry).select(entry.item_code, entry.warehouse, Min(entry.posting_datetime))
+        .where(entry.warehouse.isin(list(stores))).where(entry.posting_datetime >= str(since)).where(entry.is_cancelled == 0)
+        .groupby(entry.item_code, entry.warehouse)
+    ).run()
+    return {(item_code, store): getdate(at) for item_code, store, at in rows}
 
 
 def last_sold(pairs):

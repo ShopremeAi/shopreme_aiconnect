@@ -1,4 +1,4 @@
-from frappe.utils import add_days, flt, nowdate
+from frappe.utils import add_days, date_diff, flt, nowdate
 
 from shopreme_aiconnect.errors import Refused
 from shopreme_aiconnect.platform_layer import stock
@@ -88,9 +88,9 @@ PACE = ("running_out", "slow", "not_selling")
         "How fast each item sells in each store beside the stock left. show=running_out: items that sell and will last at most within_days, or are out already, "
         "soonest first; check on_order before suggesting an order. show=slow: items that sell, longest-lasting stock first. "
         "show=not_selling: stock with no sales in the period after refunds, most units first; last_sold is missing when it never sold there. "
-        "days_left carries on the average per day of the period, counting today: a simple estimate that ignores seasons and offers, so say it is one. "
+        "days_left carries on the average per day, counting today: a simple estimate that ignores seasons and offers, so say it is one. "
         "slow and not_selling leave out stock that had none when the period began, so that new deliveries are not blamed: arrived_since says how many were left out. "
-        "In running_out such an item has new_in_period true, and may sell faster than per_day says. "
+        "In running_out such an item has new_in_period true, and its average counts only the days since it arrived: days_counted. With few days the estimate is rough: say so. "
         "An item can be slow in one store and run out in another: suggest a transfer when it helps. "
         "Quantities are in each item's own unit and include items sold inside bundles and back-office sales; sales a till has not sent yet are not known. "
         "Costs are not included. For best sellers use get_sales."
@@ -104,7 +104,7 @@ PACE = ("running_out", "slow", "not_selling")
     needs=["show"],
     returns=answers(from_date=TEXT, to_date=TEXT, days=WHOLE, rows=table({
         "item": TEXT, "item_name": TEXT, "store": TEXT, "store_name": TEXT, "unit": TEXT, "on_hand": NUMBER, "on_order": NUMBER, "sold": NUMBER,
-        "per_day": NUMBER, "days_left": NUMBER, "last_sold": TEXT, "new_in_period": {"type": "boolean"}, "discontinued": {"type": "boolean"},
+        "per_day": NUMBER, "days_counted": WHOLE, "days_left": NUMBER, "last_sold": TEXT, "new_in_period": {"type": "boolean"}, "discontinued": {"type": "boolean"},
     }, required=("item", "item_name", "store", "on_hand", "sold")), more_rows=WHOLE, arrived_since=WHOLE),
 )
 def get_stock_pace(show, stores=None, days=None, within_days=None, limit=50):
@@ -118,15 +118,18 @@ def get_stock_pace(show, stores=None, days=None, within_days=None, limit=50):
     first = add_days(nowdate(), 1 - days)
     found = stock.figures(mine)  # also checks that this person may see stock
     sold = stock.sold(mine, first)
+    before = stock.had_stock(mine, first)
+    moved = stock.first_moved(mine, first) if show == "running_out" else {}
     chosen = {}
     for pair, f in found.items():
         on_hand, out = _quantity(f["on_hand"]), _quantity(sold.get(pair, 0))
-        left = max(on_hand, 0) / (out / days) if out > 0 else None
+        # An item that came in last week is judged by that week, not by the weeks it wasn't there.
+        counted = days if pair in before or pair not in moved else max(date_diff(nowdate(), moved[pair]) + 1, 1)
+        left = max(on_hand, 0) / (out / counted) if out > 0 else None
         if {"running_out": left is not None and left <= within, "slow": left is not None and on_hand > 0, "not_selling": left is None and on_hand > 0}[show]:
-            chosen[pair] = {"on_hand": on_hand, "on_order": _quantity(f["on_order"]), "sold": out, "left": left}
+            chosen[pair] = {"on_hand": on_hand, "on_order": _quantity(f["on_order"]), "sold": out, "left": left, "counted": counted}
     about = stock.details({i for i, _ in chosen})
     chosen = {p: f for p, f in chosen.items() if p[0] in about and about[p[0]]["stocked"] and (show != "running_out" or about[p[0]]["current"])}
-    before = stock.had_stock(mine, first) if chosen else set()
     arrived = 0
     if show != "running_out":
         arrived = len(chosen.keys() - before)
@@ -142,7 +145,7 @@ def get_stock_pace(show, stores=None, days=None, within_days=None, limit=50):
         row = {"item": item, "item_name": d["name"], "store": store, "store_name": mine[store]["name"], "unit": d["unit"] or "",
                "on_hand": f["on_hand"], "on_order": f["on_order"], "sold": f["sold"]}
         if f["left"] is not None:
-            row["per_day"], row["days_left"] = _quantity(f["sold"] / days), flt(f["left"], 1)
+            row.update(per_day=_quantity(f["sold"] / f["counted"]), days_counted=f["counted"], days_left=flt(f["left"], 1))
         if (item, store) in last:
             row["last_sold"] = last[(item, store)]
         if show == "running_out" and (item, store) not in before:

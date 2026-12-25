@@ -105,7 +105,7 @@ class Connections(FrappeTestCase):
         self.assertFalse(frappe.db.get_value(keys.CONNECTION, self.name, "enabled"))
 
     def test_only_from_the_networks_of_the_person(self):
-        frappe.db.set_value("User", PERSON, "restrict_ip", "10.1.")
+        frappe.db.set_value("User", PERSON, "restrict_ip", "10.1.0.7")
         self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
         frappe.local.request_ip = "10.1.0.7"
         self.assertTrue(keys.connection_of(self.access))

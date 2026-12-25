@@ -22,7 +22,7 @@ Claude sees what the signed-in person may see, and can't change anything.
 - **A sale counts once.** Closing a shift makes a second invoice for the same sales, which is never read.
 - **Stock on hand** already takes off sales of shifts that are still open, as on the handheld.
 - **Pace of sale** comes from the stock records plus sales of open shifts, so it counts items inside bundles and back-office sales. `get_sales` counts till sales only, so its quantities can differ.
-- **Slow or not selling** leaves out stock that had none when the period began, so a new delivery is not called slow.
+- **Slow or not selling** leaves out stock that had none when the period began, so a new delivery is not called slow. Running out judges such an item by the days since it arrived.
 - **Not included in sales figures:** back-office invoices, and sales a till has not sent yet.
 - One question covers at most 400 days, and the database stops it after 20 seconds.
 - **Two questions at a time per person,** and 120 a minute, over all their connections. One more is refused, not queued, so the tills keep the server.
