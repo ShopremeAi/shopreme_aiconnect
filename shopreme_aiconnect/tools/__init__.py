@@ -15,4 +15,4 @@ def tool(name, title, description, returns, takes=None, needs=()):
     return add
 
 
-from shopreme_aiconnect.tools import access, sales, stock  # noqa: E402, F401
+from shopreme_aiconnect.tools import access, sales, stock, tills  # noqa: E402, F401

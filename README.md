@@ -15,6 +15,9 @@ Claude sees what the signed-in person may see, and can't change anything.
 | `get_stock` | Stock on hand, what is low, out or below zero | Stock User or Sales User |
 | `get_stock_pace` | What will run out soon, what is slow, what isn't selling? | Stock User or Sales User |
 | `get_stock_movements` | What changed an item's stock? | Stock User |
+| `get_tills` | Which tills have gone quiet? | Shopreme Till Manager or System Manager |
+| `get_unfiled_shifts` | Which shifts are stuck, and what stops them? | Sales Manager |
+| `get_refused_records` | Which sales, refunds or customers did Shopreme refuse, and why? | Shopreme Till Manager or System Manager |
 
 ## How figures are counted
 
@@ -26,6 +29,16 @@ Claude sees what the signed-in person may see, and can't change anything.
 - **Not included in sales figures:** back-office invoices, and sales a till has not sent yet.
 - One question covers at most 400 days, and the database stops it after 20 seconds.
 - **Two questions at a time per person,** and 120 a minute, over all their connections. One more is refused, not queued, so the tills keep the server.
+
+## What is known about stuck records
+
+The till tools need shopreme_core with till access. They read what it keeps, and say so when it is not there.
+
+- **A till's last contact is known, not what it still holds.** Shopreme Till has fields for waiting and failed records (`report_status`), but no till fills them yet. Nothing there is shown as unknown, never as zero.
+- **A refused closing is not kept in Shopreme:** its reason stays on the till. `get_unfiled_shifts` therefore checks for itself what would stop the filing: payment accounts, stock, the cashier, the till's link, a newer shift.
+- **A refused record** counts as solved once its number is in Shopreme, also with the suffix a till adds when the number was taken.
+- **Refusal reasons are translated** by the list `REASONS` in `tools/tills.py`. A text it does not know becomes "another reason", never the original. Add new ones there.
+- Records of a till that another one replaced belong to no store any more, so they are not shown.
 
 ## Folders, in `shopreme_aiconnect/`
 
