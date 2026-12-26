@@ -64,9 +64,9 @@ class Figures(FrappeTestCase):
                 put("Item Reorder", f"{item}-r", ("Item", item, "reorder_levels"), warehouse=A, warehouse_reorder_level=level, warehouse_reorder_qty=40)
         put("Bin", "aic-bin-a", item_code="AIC-COLA", warehouse=A, actual_qty=20, ordered_qty=5)
         put("Bin", "aic-bin-b", item_code="AIC-COLA", warehouse=B, actual_qty=7)
-        cls.sale("AIC-1", A, BEFORE, [("AIC-COLA", 10, 100)], filed=1, cash=150, change=36)
-        cls.sale("AIC-2", A, TODAY, [("AIC-COLA", 12, 120), ("AIC-CHIPS", 1, 20)], cash=100, card=60)
-        cls.sale("AIC-3", A, TODAY, [("AIC-COLA", -1, -10)], back=1, cash=-11)
+        cls.sale("AIC-1", A, BEFORE, [("AIC-COLA", 10, 100)], filed=1, cash=150, change=36, tax=14)
+        cls.sale("AIC-2", A, TODAY, [("AIC-COLA", 12, 120), ("AIC-CHIPS", 1, 20)], cash=100, card=60, tax=20)
+        cls.sale("AIC-3", A, TODAY, [("AIC-COLA", -1, -10)], back=1, cash=-11, tax=-1)
         cls.sale("AIC-4", B, TODAY, [("AIC-COLA", 2, 24)], cash=27, company="AIC Test 2")
         cls.sale("AIC-5", "AIC Three - T", TODAY, [("AIC-COLA", 1, 5)], cash=5, company="AIC Test 3")
         cls.sale("AIC-draft", A, TODAY, [("AIC-COLA", 1, 999)], docstatus=0)
@@ -87,8 +87,9 @@ class Figures(FrappeTestCase):
         frappe.db.rollback(save_point="aic")
 
     @staticmethod
-    def sale(name, store, day, lines, back=0, filed=0, cash=0, card=0, change=0, company="AIC Test", docstatus=1):
-        put("POS Invoice", name, docstatus=docstatus, company=company, posting_date=day, posting_time="10:30:00", is_return=back, set_warehouse=store,
+    def sale(name, store, day, lines, back=0, filed=0, cash=0, card=0, change=0, company="AIC Test", docstatus=1, tax=0):
+        net = sum(money for _, _, money in lines)
+        put("POS Invoice", name, docstatus=docstatus, base_net_total=net, base_grand_total=net + tax, company=company, posting_date=day, posting_time="10:30:00", is_return=back, set_warehouse=store,
             consolidated_invoice="AIC-FILED" if filed else None, base_change_amount=change, account_for_change_amount="Cash - T")
         for i, (item, quantity, money) in enumerate(lines, 1):
             put("POS Invoice Item", f"{name}-{i}", ("POS Invoice", name, "items"), docstatus=docstatus, idx=i, item_code=item, item_name=item.title(),
@@ -147,7 +148,18 @@ class Figures(FrappeTestCase):
     def test_target(self):
         end = add_days(BEFORE, 2)
         row = ask(MANAGER, "get_sales_against_target", from_date=BEFORE, to_date=end)["rows"][0]
-        self.assertEqual((row["target"], row["net_sales"], row["expected_at_this_pace"]), (300, 230, 300))
+        self.assertEqual((row["target"], row["net_sales_with_tax"], row["expected_at_this_pace"]), (300, 263, 342))
+        self.assertEqual((row["difference"], row["achieved_percent"]), (-37, 87.7))
+
+    def test_same_totals_as_the_target_report(self):
+        try:
+            from shopreme_analytics.shopreme_analytics.report.store_wise_sales_target.store_wise_sales_target import get_data
+        except ImportError:
+            self.skipTest("The report is not on this site")
+        report = {r["warehouse"]: r for r in get_data({"company": "AIC Test", "from_date": BEFORE, "to_date": TODAY})}[A]
+        row = ask(MANAGER, "get_sales_against_target", **BOTH)["rows"][0]
+        for ours, theirs in (("target", "target"), ("net_sales_with_tax", "net_sales"), ("difference", "variance"), ("achieved_percent", "achieved_percentage")):
+            self.assertAlmostEqual(row[ours], report[theirs], places=1, msg=ours)
 
     def test_stock_takes_off_open_shifts_only(self):
         stock = {(r["item"], r["store"]): r for r in ask(OWNER, "get_stock", search="aic")["rows"]}
