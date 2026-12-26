@@ -1,4 +1,5 @@
-"""Till sales, counted as in the Store Wise Sales Target report, so both show the same figures.
+"""Till sales, before tax. Beside a target they are counted with tax, as in the Store Wise Sales Target report,
+so both show the same figures. shopreme_manager counts sales with tax the same way.
 
 A till sale is a POS Invoice. Closing a shift makes a second invoice for the same sales,
 which is never read here: that would count them twice.
@@ -16,10 +17,13 @@ TIMES = {
     "month": f"DATE_FORMAT({SALE}.posting_date, '%%Y-%%m')",
     "hour": f"HOUR({SALE}.posting_time)",
 }
+# A till puts the same taxes on every line of a ticket, so each line has its share of what was paid.
+WITH_TAX = f"({LINE}.base_net_amount * IFNULL({SALE}.base_grand_total / NULLIF({SALE}.base_net_total, 0), 1))"
 MONEY = f"""
     SUM(GREATEST({LINE}.base_net_amount, 0)) AS sales,
     SUM(GREATEST(-{LINE}.base_net_amount, 0)) AS refunds,
     SUM({LINE}.base_net_amount) AS net_sales,
+    SUM({WITH_TAX}) AS net_sales_with_tax,
     COUNT(DISTINCT IF({SALE}.is_return = 0, {SALE}.name, NULL)) AS tickets,
     COUNT(DISTINCT IF({SALE}.is_return = 1, {SALE}.name, NULL)) AS refund_tickets"""
 
@@ -91,7 +95,7 @@ def payments(stores, first, last):
 
 
 def targets(stores):
-    """{store: its target for one month}"""
+    """{store: its target for one month, tax included}"""
     field = "custom_shopreme_store_target"
     if not stores or not frappe.get_meta("Warehouse").has_field(field):
         return {}

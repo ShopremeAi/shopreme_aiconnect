@@ -11,10 +11,11 @@ from shopreme_aiconnect.tools import given, tool
 TEXT, NUMBER, WHOLE = {"type": "string"}, {"type": "number"}, {"type": "integer"}
 PARTS = ("store", "day", "month", "hour", "cashier", "item", "item_group")
 FIGURES = ("sales", "refunds", "net_sales")
-COUNTED = (
-    "Net sales are till sales minus refunds, before tax, on the day of the sale, in each company's currency. Each sale counts once. "
+ONCE = (
+    " on the day of the sale, in each company's currency. Each sale counts once. "
     "Back-office invoices, and sales a till has not sent yet, are not included: say so when it matters."
 )
+COUNTED = "Net sales are till sales minus refunds, before tax," + ONCE
 MONEY = {"currency": TEXT, "sales": NUMBER, "refunds": NUMBER, "net_sales": NUMBER, "tickets": WHOLE, "refund_tickets": WHOLE}
 LABELS = {"store": TEXT, "store_name": TEXT, "day": TEXT, "month": TEXT, "hour": WHOLE, "cashier": TEXT, "item": TEXT, "item_name": TEXT, "quantity": NUMBER, "unit": TEXT, "item_group": TEXT}
 ITEM = {"type": "string", "description": "Only this item: an item ID from get_stock or get_sales."}
@@ -158,16 +159,17 @@ def compare_sales(from_date, to_date, before_from_date, before_to_date, stores=N
     name="get_sales_against_target",
     title="Sales against target",
     description=(
-        "Each store's net sales beside its target for a period. Give a whole month to see whether a store will reach its monthly target: "
+        "Each store's net sales beside its target for a period, both with tax. Give a whole month to see whether a store will reach its monthly target: "
         "expected_at_this_pace carries on the average of the days that are over. It is a simple estimate that ignores busy and quiet days, so say it is one. "
-        "A store without a target has target 0. " + COUNTED
+        "A store without a target has target 0. net_sales_with_tax is till sales minus refunds, tax included, so it is higher than net_sales in get_sales, "
+        "which is before tax. It is counted" + ONCE
     ),
     takes={"from_date": given.DATE, "to_date": given.DATE, "stores": given.STORES},
     needs=["from_date", "to_date"],
     returns=answers(from_date=TEXT, to_date=TEXT, days=WHOLE, days_over=WHOLE, rows=table({
-        "store": TEXT, "store_name": TEXT, "currency": TEXT, "target": NUMBER, "net_sales": NUMBER, "difference": NUMBER,
+        "store": TEXT, "store_name": TEXT, "currency": TEXT, "target": NUMBER, "net_sales_with_tax": NUMBER, "difference": NUMBER,
         "achieved_percent": NUMBER, "expected_at_this_pace": NUMBER,
-    }, required=("store", "target", "net_sales"))),
+    }, required=("store", "target", "net_sales_with_tax"))),
 )
 def get_sales_against_target(from_date, to_date, stores=None):
     first, last = given.days(from_date, to_date)
@@ -181,7 +183,7 @@ def get_sales_against_target(from_date, to_date, stores=None):
     rows = []
     for name, store in mine.items():
         target, net = _money(monthly.get(name, 0) * months), sold.get(name, 0)
-        row = {"store": name, "store_name": store["name"], "currency": currency(store["company"]) or "", "target": target, "net_sales": net, "difference": _money(net - target)}
+        row = {"store": name, "store_name": store["name"], "currency": currency(store["company"]) or "", "target": target, "net_sales_with_tax": net, "difference": _money(net - target)}
         if target > 0:
             row["achieved_percent"] = flt(net / target * 100, 1)
         if 0 < over < days:
@@ -191,9 +193,10 @@ def get_sales_against_target(from_date, to_date, stores=None):
 
 
 def _by_store(mine, first, last):
+    """{store: net sales with tax}, as targets include tax."""
     out = {}
     for r in sales.totals(mine, first, last, ("store",)):
-        out[r["store"]] = _money(out.get(r["store"], 0) + flt(r["net_sales"]))
+        out[r["store"]] = _money(out.get(r["store"], 0) + flt(r["net_sales_with_tax"]))
     return out
 
 

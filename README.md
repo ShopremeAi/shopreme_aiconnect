@@ -21,7 +21,8 @@ Claude sees what the signed-in person may see, and can't change anything.
 
 ## How figures are counted
 
-- **Net sales** are till sales minus refunds, before tax, on the day of the sale. This is the same as the Store Wise Sales Target report; keep the two equal.
+- **Net sales** are till sales minus refunds, before tax, on the day of the sale.
+- **Against a target**, net sales include tax, because targets do. This is the same as the Store Wise Sales Target report; keep the two equal.
 - **A sale counts once.** Closing a shift makes a second invoice for the same sales, which is never read.
 - **Stock on hand** already takes off sales of shifts that are still open, as on the handheld.
 - **Pace of sale** comes from the stock records plus sales of open shifts, so it counts items inside bundles and back-office sales. `get_sales` counts till sales only, so its quantities can differ.
